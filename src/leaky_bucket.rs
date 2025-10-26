@@ -24,6 +24,13 @@ impl LeakyBucket {
             }),
         }
     }
+
+    // Test-only helper to advance perceived time without sleeping
+    #[cfg(test)]
+    pub fn advance_time_by(&self, dur: std::time::Duration) {
+        let mut state = self.state.lock().expect("mutex poisoned");
+        state.last_leak = Instant::now() - dur;
+    }
 }
 
 impl RateLimiter for LeakyBucket {
@@ -49,7 +56,6 @@ impl RateLimiter for LeakyBucket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread;
     use std::time::Duration;
 
     #[test]
@@ -72,7 +78,8 @@ mod tests {
         }
         assert!(!limiter.try_acquire(), "Should overflow after full");
 
-        thread::sleep(Duration::from_millis(1000));
+        // advance perceived time instead of sleeping
+        limiter.advance_time_by(Duration::from_millis(1000));
 
         assert!(limiter.try_acquire(), "First leaked space");
         assert!(limiter.try_acquire(), "Second leaked space");

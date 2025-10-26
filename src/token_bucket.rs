@@ -24,6 +24,13 @@ impl TokenBucket {
             }),
         }
     }
+
+    // Test-only helper to advance perceived time without sleeping
+    #[cfg(test)]
+    pub fn advance_time_by(&self, dur: std::time::Duration) {
+        let mut state = self.state.lock().expect("mutex poisoned");
+        state.last_refill = Instant::now() - dur;
+    }
 }
 
 impl RateLimiter for TokenBucket {
@@ -49,7 +56,6 @@ impl RateLimiter for TokenBucket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread;
     use std::time::Duration;
 
     #[test]
@@ -74,8 +80,8 @@ mod tests {
         }
         assert!(!limiter.try_acquire(), "Should fail after exhaustion");
 
-        // Note: In real CI, sleep is unstable, but OK for local tests
-        thread::sleep(Duration::from_millis(1000));
+        // advance perceived time instead of sleeping
+        limiter.advance_time_by(Duration::from_secs(1));
 
         assert!(limiter.try_acquire(), "First refilled token");
         assert!(limiter.try_acquire(), "Second refilled token");
@@ -86,7 +92,8 @@ mod tests {
     fn test_token_bucket_capacity_cap() {
         let limiter = TokenBucket::new(3, 100.0);
 
-        thread::sleep(Duration::from_millis(1000));
+        // advance perceived time instead of sleeping
+        limiter.advance_time_by(Duration::from_secs(1));
 
         assert!(limiter.try_acquire());
         assert!(limiter.try_acquire());
